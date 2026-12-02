@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>EXIF &amp; GPS Cleaner + License Plate Blur — Single HTML Offline (MIT)</title>
+  <style>
+    :root { --bg:#f8fafc; --card:#fff; --sub:#f1f5f9; --text:#0f172a; --muted:#475569; --border:#cbd5e1; --accent:#2563eb; }
+    * { box-sizing:border-box; font-family:system-ui,-apple-system,sans-serif; }
+    body { margin:0; padding:20px 14px; background:var(--bg); color:var(--text); }
+    .wrap { max-width:860px; margin:0 auto; }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:22px; box-shadow:0 4px 18px rgba(0,0,0,0.04); }
+    .top { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-start; gap:10px; margin-bottom:8px; }
+    h1 { margin:0; font-size:1.4rem; }
+    .lang { display:inline-flex; border:1px solid var(--border); border-radius:8px; overflow:hidden; }
+    .lang button { border:none; background:#fff; color:var(--muted); padding:6px 10px; font-weight:700; cursor:pointer; }
+    .lang button.active { background:var(--accent); color:#fff; }
+    p.sub { margin:0 0 16px; color:var(--muted); font-size:0.93rem; }
+    .drop { border:2px dashed var(--border); border-radius:12px; padding:24px; text-align:center; background:var(--sub); cursor:pointer; }
+    .panel { display:none; flex-direction:column; gap:12px; margin-top:14px; }
+    .gps { display:none; background:#fef2f2; border:1px solid #f87171; color:#b91c1c; padding:10px 12px; border-radius:8px; font-weight:700; font-size:0.88rem; }
+    .meta { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:8px; }
+    .pill { background:var(--sub); border:1px solid var(--border); border-radius:8px; padding:8px 10px; font-size:0.83rem; }
+    .pill strong { display:block; font-size:0.72rem; color:var(--muted); text-transform:uppercase; }
+    .bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; padding:10px; background:var(--sub); border:1px solid var(--border); border-radius:10px; }
+    .btn { padding:8px 13px; border:1px solid var(--border); border-radius:8px; background:#fff; color:var(--text); font-weight:700; font-size:0.86rem; cursor:pointer; }
+    .btn.active { background:#09090b; color:#fff; border-color:#09090b; }
+    .btn.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+    .stage { background:#e2e8f0; border-radius:10px; padding:12px; text-align:center; }
+    canvas { max-width:100%; max-height:600px; height:auto; display:block; margin:0 auto; border-radius:6px; box-shadow:0 4px 16px rgba(0,0,0,0.14); }
+    canvas.draw { cursor:crosshair; touch-action:none; }
+    footer { margin-top:14px; text-align:center; font-size:0.84rem; color:var(--muted); }
+    footer a { color:var(--accent); font-weight:600; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <div class="top">
+        <h1 id="t-h1">📍 Limpiador EXIF/GPS + Pixelar Matrículas (1 HTML · MIT)</h1>
+        <div class="lang">
+          <button type="button" id="l-es" onclick="setLang('es')">ES</button>
+          <button type="button" id="l-en" onclick="setLang('en')">EN</button>
+        </div>
+      </div>
+      <p class="sub" id="t-sub">Inspecciona y borra coordenadas GPS, modelo de móvil y metadatos EXIF ocultos, y pixela matrículas o caras de forma irreversible 100% offline en tu navegador.</p>
+
+      <div class="drop" id="dz">
+        <strong id="t-drop">Haz clic o arrastra una foto (JPG, PNG, WebP)</strong>
+        <input type="file" id="fi" accept="image/*" style="display:none">
+      </div>
+
+      <div class="panel" id="panel">
+        <div class="gps" id="gps"></div>
+        <div class="meta" id="meta"></div>
+        <div class="bar">
+          <div style="display:flex;flex-wrap:wrap;gap:6px;">
+            <button type="button" class="btn active" id="m-pixel" onclick="setMode('pixel')">▦ Pixelar</button>
+            <button type="button" class="btn" id="m-black" onclick="setMode('black')">⬛ Negro</button>
+            <button type="button" class="btn" id="m-view" onclick="setMode(null)">🖱️ Ver</button>
+            <button type="button" class="btn" id="b-undo" onclick="undo()">↩️ Deshacer</button>
+            <button type="button" class="btn" id="b-clr" onclick="clr()">🗑️ Limpiar</button>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;">
+            <button type="button" class="btn primary" id="b-dl" onclick="dl()">⬇️ Descargar Limpia (0 EXIF)</button>
+            <button type="button" class="btn" id="b-rst" onclick="rst()">✕ Nueva</button>
+          </div>
+        </div>
+        <div class="stage"><canvas id="cv" class="draw"></canvas></div>
+      </div>
+
+      <footer id="t-foot"></footer>
+    </div>
+  </div>
+  <script>
+    const C = {
+      es: {
+        h1: '📍 Limpiador EXIF/GPS + Pixelar Matrículas (1 HTML · MIT)',
+        sub: 'Inspecciona y borra coordenadas GPS, modelo de móvil y metadatos EXIF ocultos, y pixela matrículas o caras de forma irreversible 100% offline en tu navegador.',
+        drop: 'Haz clic o arrastra una foto (JPG, PNG, WebP)',
+        pixel: '▦ Pixelar Matrícula/Cara', black: '⬛ Caja Negra', view: '🖱️ Ver',
+        undo: '↩️ Deshacer', clr: '🗑️ Limpiar', dl: '⬇️ Descargar Limpia (0 EXIF)', rst: '✕ Otra',
+        none: 'No se detectaron etiquetas EXIF/GPS en la cabecera (la exportación por Canvas garantiza un archivo limpio).',
+        gps: '⚠️ UBICACIÓN GPS OCULTA DETECTADA:', map: 'Ver en mapa ↗', suffix: '-sin-exif.jpg',
+        foot: 'Zero-server · Licencia MIT · ¿Limpiar varias fotos en lote (JPG/WebP/PNG) y ver tabla de apps? <a href="https://getminitools.com/es/quitar-metadatos-exif/" target="_blank" rel="noopener">Versión web completa (100% local)</a>'
+      },
+      en: {
+        h1: '📍 Offline EXIF/GPS Cleaner & Plate Blur (Single HTML · MIT)',
+        sub: 'Inspect and strip hidden GPS coordinates, phone model, and EXIF metadata, and irreversibly pixelate license plates or faces 100% locally in Canvas memory.',
+        drop: 'Click or drop a photo here (JPG, PNG, WebP)',
+        pixel: '▦ Pixelate Plate/Face', black: '⬛ Blackout', view: '🖱️ View',
+        undo: '↩️ Undo', clr: '🗑️ Clear', dl: '⬇️ Download Clean (0 EXIF)', rst: '✕ Reset',
+        none: 'No EXIF/GPS header tags found (Canvas re-export still guarantees a clean file).',
+        gps: '⚠️ HIDDEN GPS LOCATION FOUND:', map: 'Check on map ↗', suffix: '-clean-no-exif.jpg',
+        foot: 'Zero-server · MIT License · Need batch cleaning (10–30 photos) & JPG/WebP/PNG? <a href="https://getminitools.com/remove-exif-metadata/" target="_blank" rel="noopener">Full Web Edition (100% local)</a>'
+      }
+    };
+    let lang = /^es\b/i.test(navigator.language || '') ? 'es' : 'en';
+    let img = null, fname = 'photo', boxes = [], mode = 'pixel', draft = null;
+    const cv = document.getElementById('cv'), dz = document.getElementById('dz'), fi = document.getElementById('fi');
+
+    function setLang(l) {
+      lang = l === 'en' ? 'en' : 'es';
+      const t = C[lang];
+      document.documentElement.lang = lang;
+      document.getElementById('l-es').classList.toggle('active', lang === 'es');
+      document.getElementById('l-en').classList.toggle('active', lang === 'en');
+      document.getElementById('t-h1').textContent = t.h1;
+      document.getElementById('t-sub').textContent = t.sub;
+      document.getElementById('t-drop').textContent = t.drop;
+      document.getElementById('m-pixel').textContent = t.pixel;
+      document.getElementById('m-black').textContent = t.black;
+      document.getElementById('m-view').textContent = t.view;
+      document.getElementById('b-undo').textContent = t.undo;
+      document.getElementById('b-clr').textContent = t.clr;
+      document.getElementById('b-dl').textContent = t.dl;
+      document.getElementById('b-rst').textContent = t.rst;
+      document.getElementById('t-foot').innerHTML = t.foot;
+    }
+
+    function readAscii(dv, o, n) {
+      let s = '';
+      for (let i = 0; i < n && o + i < dv.byteLength; i++) {
+        const c = dv.getUint8(o + i);
+        if (!c) break;
+        if (c >= 32 && c <= 126) s += String.fromCharCode(c);
+      }
+      return s.trim();
+    }
+    function readRat(dv, o, le) {
+      if (o + 8 > dv.byteLength) return 0;
+      const a = dv.getUint32(o, le), b = dv.getUint32(o + 4, le);
+      return b ? a / b : 0;
+    }
+    function parseIFD(dv, ts, off, le) {
+      const out = {}, base = ts + off;
+      if (base + 2 > dv.byteLength) return out;
+      const cnt = dv.getUint16(base, le);
+      const sz = { 1:1, 2:1, 3:2, 4:4, 5:8, 7:1, 9:4, 10:8 };
+      for (let i = 0; i < cnt; i++) {
+        const e = base + 2 + i * 12;
+        if (e + 12 > dv.byteLength) break;
+        const tag = dv.getUint16(e, le), type = dv.getUint16(e + 2, le), num = dv.getUint32(e + 4, le);
+        const len = (sz[type] || 1) * num;
+        const vo = len > 4 ? (ts + dv.getUint32(e + 8, le)) : (e + 8);
+        if (vo + len > dv.byteLength) continue;
+        if (type === 2) out[tag] = readAscii(dv, vo, num);
+        else if (type === 3) out[tag] = num === 1 ? dv.getUint16(vo, le) : Array.from({length:Math.min(num,4)}, (_,k)=>dv.getUint16(vo+k*2,le));
+        else if (type === 4) out[tag] = dv.getUint32(vo, le);
+        else if (type === 5) out[tag] = num === 1 ? readRat(dv, vo, le) : Array.from({length:Math.min(num,4)}, (_,k)=>readRat(dv,vo+k*8,le));
+      }
+      return out;
+    }
+    function parseExif(buf) {
+      const dv = new DataView(buf), res = { entries: [], gps: null };
+      if (dv.byteLength < 12 || dv.getUint16(0, false) !== 0xFFD8) return res;
+      let o = 2;
+      while (o + 4 < dv.byteLength) {
+        const mk = dv.getUint16(o, false); o += 2;
+        if (mk === 0xFFDA || mk === 0xFFD9) break;
+        const sl = dv.getUint16(o, false);
+        if (sl < 2 || o + sl > dv.byteLength) break;
+        if (mk === 0xFFE1 && readAscii(dv, o + 2, 4) === 'Exif') {
+          const ts = o + 8, le = dv.getUint16(ts, false) === 0x4949;
+          const ifd0 = parseIFD(dv, ts, dv.getUint32(ts + 4, le), le);
+          [[0x010F,'Make'],[0x0110,'Model'],[0x0131,'Software'],[0x0132,'Date']].forEach(([k,l]) => { if (ifd0[k]) res.entries.push([l, String(ifd0[k])]); });
+          if (typeof ifd0[0x8769] === 'number') {
+            const ex = parseIFD(dv, ts, ifd0[0x8769], le);
+            if (ex[0x9003]) res.entries.push(['DateTaken', String(ex[0x9003])]);
+            if (ex[0xA434]) res.entries.push(['Lens', String(ex[0xA434])]);
+          }
+          if (typeof ifd0[0x8825] === 'number') {
+            const g = parseIFD(dv, ts, ifd0[0x8825], le);
+            const la = g[0x0002], lo = g[0x0004];
+            if (Array.isArray(la) && la.length >= 3 && Array.isArray(lo) && lo.length >= 3) {
+              let lat = la[0] + la[1]/60 + la[2]/3600, lon = lo[0] + lo[1]/60 + lo[2]/3600;
+              if (g[0x0001] === 'S') lat = -lat;
+              if (g[0x0003] === 'W') lon = -lon;
+              if (Number.isFinite(lat) && Number.isFinite(lon) && (lat || lon)) res.gps = { lat: Number(lat.toFixed(6)), lon: Number(lon.toFixed(6)) };
+            }
+          }
+          break;
+        }
+        o += sl;
+      }
+      return res;
+    }
+
+    function setMode(m) {
+      mode = m;
+      document.getElementById('m-pixel').classList.toggle('active', m === 'pixel');
+      document.getElementById('m-black').classList.toggle('active', m === 'black');
+      document.getElementById('m-view').classList.toggle('active', m === null);
+      cv.classList.toggle('draw', m !== null);
+    }
+    function undo() { if (boxes.length) { boxes.pop(); render(); } }
+    function clr() { if (boxes.length) { boxes = []; render(); } }
+    function rst() { img = null; boxes = []; draft = null; document.getElementById('panel').style.display = 'none'; dz.style.display = 'block'; }
+
+    function applyBox(ctx, b, isDraft) {
+      const rx = Math.max(0, Math.round(Math.min(b.x, b.x + b.w)));
+      const ry = Math.max(0, Math.round(Math.min(b.y, b.y + b.h)));
+      const rw = Math.min(ctx.canvas.width - rx, Math.round(Math.abs(b.w)));
+      const rh = Math.min(ctx.canvas.height - ry, Math.round(Math.abs(b.h)));
+      if (rw < 4 || rh < 4) return;
+      if (b.mode === 'pixel') {
+        const blk = Math.max(14, Math.round(Math.min(rw, rh) / 3.2));
+        const tw = Math.max(2, Math.floor(rw / blk)), th = Math.max(2, Math.floor(rh / blk));
+        const tmp = document.createElement('canvas'); tmp.width = tw; tmp.height = th;
+        tmp.getContext('2d').drawImage(ctx.canvas, rx, ry, rw, rh, 0, 0, tw, th);
+        ctx.save(); ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(tmp, 0, 0, tw, th, rx, ry, rw, rh); ctx.restore();
+      } else {
+        ctx.fillStyle = '#09090b'; ctx.fillRect(rx, ry, rw, rh);
+      }
+      if (isDraft) { ctx.save(); ctx.strokeStyle = '#2563eb'; ctx.lineWidth = 2; ctx.setLineDash([6,4]); ctx.strokeRect(rx, ry, rw, rh); ctx.restore(); }
+    }
+    function render() {
+      if (!img) return;
+      const ctx = cv.getContext('2d');
+      ctx.drawImage(img, 0, 0, cv.width, cv.height);
+      boxes.forEach(b => applyBox(ctx, b, false));
+      if (draft) applyBox(ctx, draft, true);
+    }
+
+    async function loadFile(file) {
+      fname = (file.name || 'photo').replace(/\.[^/.]+$/, '');
+      boxes = []; draft = null;
+      const ex = parseExif(await file.slice(0, 262144).arrayBuffer());
+      const gEl = document.getElementById('gps'), mEl = document.getElementById('meta');
+      mEl.innerHTML = '';
+      if (ex.gps) {
+        gEl.style.display = 'block';
+        const u = `https://www.openstreetmap.org/?mlat=${ex.gps.lat}&mlon=${ex.gps.lon}#map=15/${ex.gps.lat}/${ex.gps.lon}`;
+        gEl.innerHTML = `${C[lang].gps} ${ex.gps.lat}, ${ex.gps.lon} — <a href="${u}" target="_blank" rel="noopener" style="color:inherit;">${C[lang].map}</a>`;
+      } else gEl.style.display = 'none';
+      if (ex.entries.length) {
+        ex.entries.forEach(([k,v]) => { const d = document.createElement('div'); d.className='pill'; d.innerHTML=`<strong>${k}</strong>${v.replace(/</g,'&lt;')}`; mEl.appendChild(d); });
+      } else if (!ex.gps) mEl.innerHTML = `<div style="font-size:0.85rem;color:var(--muted);">${C[lang].none}</div>`;
+
+      const url = URL.createObjectURL(file);
+      const im = new Image();
+      im.onload = () => {
+        URL.revokeObjectURL(url); img = im;
+        const sc = Math.min(1, 2400 / Math.max(im.naturalWidth, im.naturalHeight));
+        cv.width = Math.max(1, Math.round(im.naturalWidth * sc));
+        cv.height = Math.max(1, Math.round(im.naturalHeight * sc));
+        dz.style.display = 'none'; document.getElementById('panel').style.display = 'flex';
+        render();
+      };
+      im.src = url;
+    }
+
+    dz.onclick = () => fi.click();
+    dz.ondragover = e => e.preventDefault();
+    dz.ondrop = e => { e.preventDefault(); if (e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]); };
+    fi.onchange = () => { if (fi.files[0]) loadFile(fi.files[0]); fi.value = ''; };
+
+    function pt(ev) { const r = cv.getBoundingClientRect(); return { x:(ev.clientX-r.left)*(cv.width/r.width), y:(ev.clientY-r.top)*(cv.height/r.height) }; }
+    cv.addEventListener('pointerdown', ev => { if (!mode || !img) return; ev.preventDefault(); cv.setPointerCapture(ev.pointerId); const p = pt(ev); draft = { x:p.x, y:p.y, w:0, h:0, mode }; });
+    cv.addEventListener('pointermove', ev => { if (!draft) return; const p = pt(ev); draft.w = p.x - draft.x; draft.h = p.y - draft.y; render(); });
+    cv.addEventListener('pointerup', () => { if (!draft) return; if (Math.abs(draft.w)>=8 && Math.abs(draft.h)>=8) boxes.push(draft); draft = null; render(); });
+
+    function dl() {
+      if (!img) return;
+      cv.toBlob(b => { if (!b) return; const a = document.createElement('a'); a.download = fname + C[lang].suffix; a.href = URL.createObjectURL(b); a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),5000); }, 'image/jpeg', 0.92);
+    }
+    setLang(lang);
+  </script>
+</body>
+</html>
